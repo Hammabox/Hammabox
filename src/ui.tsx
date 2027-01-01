@@ -1,6 +1,8 @@
+import { TriangleAlert } from 'lucide-react'
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { appel } from './api'
-import type { Medecin, Moi, Patient } from './types'
+import { dateFr, jourFr, mobile, numeroWhatsApp, partager } from './outils'
+import type { Medecin, Moi, Patient, Rdv } from './types'
 
 export const Contexte = createContext<{ moi: Moi; rafraichir: () => Promise<void> }>(null!)
 export const useMoi = () => useContext(Contexte)
@@ -109,4 +111,53 @@ export function ChoixPatient({ choisir }: { choisir: (p: Patient) => void }) {
       {data?.length === 0 && <p className="vide">Aucun patient trouvé. Créez sa fiche dans Patients.</p>}
     </div>
   )
+}
+
+/** `null` : jamais renseigné. Texte vide : le médecin a noté qu'il n'y en a pas. La nuance compte. */
+export function Allergies({ texte }: { texte: string | null }) {
+  const { moi } = useMoi()
+  if (moi.role === 'secretaire') return null
+  if (texte === null) return <p className="aide">Allergies non renseignées.</p>
+  return texte ? <p className="danger"><TriangleAlert />Allergies : {texte}</p> : <p className="aide">Aucune allergie connue.</p>
+}
+
+export function WhatsApp({ rdv }: { rdv: Rdv }) {
+  const { moi } = useMoi()
+  const { erreur, lancer } = useAction()
+  const n = numeroWhatsApp(rdv.telephone)
+  if (!n) return <small>Numéro invalide</small>
+  const message = `Bonjour ${rdv.patient},\nNous vous rappelons votre rendez-vous le ${jourFr(rdv.jour)} à ${rdv.heure} avec ${rdv.medecin}.\n`
+    + `En cas d’empêchement, merci de nous prévenir.\n${moi.parametres.nom_cabinet}`
+  return <span className="droite">
+    <a className="bouton" href={`https://wa.me/${n}?text=${encodeURIComponent(message)}`} target="_blank" rel="noreferrer"
+      aria-label={`Rappeler ${rdv.patient} par WhatsApp`} onClick={() => lancer(() => appel('rdv_whatsapp', { p_id: rdv.id }))}>WhatsApp</a>
+    {rdv.whatsapp_le && <small>ouvert le {dateFr(rdv.whatsapp_le)}</small>}
+    <Erreur>{erreur}</Erreur>
+  </span>
+}
+
+export function Apercu({ nom, blob }: { nom: string; blob: Blob }) {
+  const [url, setUrl] = useState('')
+  const { erreur, lancer } = useAction()
+  useEffect(() => { const u = URL.createObjectURL(blob); setUrl(u); return () => URL.revokeObjectURL(u) }, [blob])
+  const pdf = blob.type === 'application/pdf'
+  if (!url) return null
+  return <>
+    {!pdf ? <img className="apercu" src={url} alt={nom} /> : !mobile && <iframe className="apercu" src={url} title={nom} />}
+    <div className="boutons">{mobile
+      ? <button type="button" className="principal" onClick={() => lancer(() => partager(nom, blob))}>Ouvrir, imprimer ou partager</button>
+      : <a className="bouton" href={url} download={`${nom}.${pdf ? 'pdf' : blob.type.split('/')[1]}`}>Télécharger</a>}</div>
+    <Erreur>{erreur}</Erreur>
+  </>
+}
+
+/** Bouton qui fabrique un PDF puis l'affiche. */
+export function BoutonPdf({ nom, texte, className, creer }: { nom: string; texte: string; className?: string; creer: () => Promise<Blob> }) {
+  const [blob, setBlob] = useState<Blob>()
+  const { occupe, erreur, lancer } = useAction()
+  return <>
+    <button type="button" className={className} disabled={occupe} onClick={() => lancer(async () => setBlob(await creer()))}>{texte}</button>
+    <Erreur>{erreur}</Erreur>
+    {blob && <Modale titre={nom} fermer={() => setBlob(undefined)}><Apercu nom={nom} blob={blob} /></Modale>}
+  </>
 }

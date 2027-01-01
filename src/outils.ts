@@ -1,5 +1,5 @@
 import { Capacitor } from '@capacitor/core'
-import type { Moi, Patient } from './types'
+import type { Moi, Paiement, Patient } from './types'
 
 declare global {
   interface Window { cabinet?: { scanner(): Promise<Uint8Array<ArrayBuffer> | null> } }
@@ -15,6 +15,13 @@ export const jourFr = (j: string, o: Intl.DateTimeFormatOptions = { weekday: 'lo
   versDate(j).toLocaleDateString('fr-FR', { ...o, timeZone: 'UTC' })
 export const dateFr = (t: string) => new Date(t).toLocaleDateString('fr-FR', { timeZone: 'Africa/Tunis' })
 export const heureFr = (t: string) => new Date(t).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Tunis' })
+
+/** Numéro au format international sans « + ». Huit chiffres : numéro tunisien. */
+export function numeroWhatsApp(t: string) {
+  const n = t.replace(/\D/g, '').replace(/^00/, '')
+  if (n.length === 8) return `216${n}`
+  return n.length >= 10 && n.length <= 15 && /^\s*(\+|00|216)/.test(t) ? n : null
+}
 
 // ---------------------------------------------------------------- Scan
 
@@ -74,7 +81,7 @@ export async function notifier(titre: string, corps: string) {
 
 // ----------------------------------------------------------------- PDF
 
-async function page(moi: Moi, titre: string) {
+async function page(moi: Moi, titre: string, auteur = moi.nom) {
   const { jsPDF } = await import('jspdf')
   const pdf = new jsPDF({ format: 'a5' })
   const c = moi.parametres
@@ -92,12 +99,14 @@ async function page(moi: Moi, titre: string) {
     return y
   }
   ecrire(c.nom_cabinet, 14, 18, { taille: 14, gras: true })
-  ecrire(moi.nom, 14, 25)
+  ecrire(auteur, 14, 25)
   ecrire([c.adresse, c.telephone].filter(Boolean).join(' - '), 14, 31, { taille: 9 })
   pdf.line(14, 36, 134, 36)
   ecrire(titre, 74, 52, { taille: 16, gras: true, align: 'center' })
+  const qr = async (ref: string, x: number, y: number, taille: number) =>
+    pdf.addImage(await (await import('qrcode')).toDataURL(ref, { margin: 1, width: 400 }), 'PNG', x, y, taille, taille)
   return {
-    ecrire,
+    ecrire, qr, pdf,
     finir: (y: number) => {
       if (y > 165) { pdf.addPage(); y = 20 }
       ecrire(`Le ${jourFr(isoJour(), { day: '2-digit', month: '2-digit', year: 'numeric' })}`, 134, y + 12, { align: 'right' })
@@ -122,4 +131,27 @@ export async function ordonnancePdf(moi: Moi, p: Patient, texte: string) {
   let y = ecrire(`${p.prenom} ${p.nom} - ${p.reference}`, 14, 66, { gras: true }) + 5
   for (const l of texte.split('\n')) y = l ? ecrire(l, 14, y) + 2 : y + 5
   return finir(y)
+}
+
+const modes = { especes: 'espèces', cheque: 'chèque', carte: 'carte' }
+
+export async function recuPdf(moi: Moi, patient: string, reference: string, medecin: string, p: Paiement) {
+  const { ecrire, qr, pdf } = await page(moi, `REÇU N° ${String(p.numero).padStart(6, '0')}`, medecin)
+  let y = 70
+  for (const l of [`Patient : ${patient} (${reference})`, `Date : ${dateFr(p.encaisse_le)} à ${heureFr(p.encaisse_le)}`,
+    `Mode de paiement : ${modes[p.mode]}`, `Reçu par : ${p.par}`]) y = ecrire(l, 14, y) + 2
+  ecrire(`Montant : ${argent(p.montant).replace(/[\u202f\u00a0]/g, ' ')}`, 14, y + 6, { taille: 16, gras: true })
+  if (p.annule_le) ecrire(`PAIEMENT ANNULÉ LE ${dateFr(p.annule_le)}`, 14, y + 18, { gras: true })
+  await qr(reference, 104, 112, 30)
+  ecrire('À présenter à la prochaine visite', 134, 146, { taille: 8, align: 'right' })
+  return pdf.output('blob')
+}
+
+export async function cartePdf(moi: Moi, p: Patient) {
+  const { ecrire, qr, pdf } = await page(moi, 'CARTE PATIENT', '')
+  await qr(p.reference, 44, 60, 60)
+  ecrire(`${p.prenom} ${p.nom}`, 74, 130, { taille: 16, gras: true, align: 'center' })
+  ecrire(p.reference, 74, 139, { taille: 14, align: 'center' })
+  ecrire('Présentez ce code à chaque visite.', 74, 149, { align: 'center' })
+  return pdf.output('blob')
 }

@@ -1,5 +1,7 @@
+import { CalendarDays, ChartNoAxesColumn, House, LogOut, Mail, Moon, Settings, Stethoscope, Sun, Users, Wallet } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
+import { Accueil } from './Accueil'
 import { appel, connecte, connexion, deconnexion, DEMO } from './api'
 import { Bilan } from './Bilan'
 import { Messages, Reglages } from './Gestion'
@@ -11,12 +13,20 @@ import type { Moi, Role, Visite } from './types'
 import { Champ, Contexte, Erreur, Formulaire, useAction, useDonnees } from './ui'
 import './style.css'
 
-const ecrans = { jour: 'Aujourd’hui', patients: 'Patients', planning: 'Planning', bilan: 'Bilan', caisse: 'Caisse', messages: 'Messages', reglages: 'Réglages' }
+const ecrans = {
+  accueil: ['Accueil', House], jour: ['Visites', Stethoscope], patients: ['Patients', Users], planning: ['Planning', CalendarDays],
+  bilan: ['Bilan', ChartNoAxesColumn], caisse: ['Caisse', Wallet], messages: ['Messages', Mail], reglages: ['Réglages', Settings],
+} as const
 type Ecran = keyof typeof ecrans
+// Sur téléphone, ces écrans moins fréquents passent dans la barre du haut.
+const secondaires: Ecran[] = ['messages', 'reglages']
+
+const themeInitial = () => localStorage.getItem('theme') ?? (matchMedia('(prefers-color-scheme: dark)').matches ? 'sombre' : 'clair')
+document.documentElement.dataset.theme = themeInitial()
 const menus: Record<Role, Ecran[]> = {
-  admin: ['jour', 'patients', 'planning', 'bilan', 'messages', 'reglages'],
-  medecin: ['jour', 'patients', 'planning', 'bilan', 'messages'],
-  secretaire: ['jour', 'patients', 'planning', 'caisse'],
+  admin: ['accueil', 'jour', 'patients', 'planning', 'bilan', 'messages', 'reglages'],
+  medecin: ['accueil', 'jour', 'patients', 'planning', 'bilan', 'messages'],
+  secretaire: ['accueil', 'jour', 'patients', 'planning', 'caisse'],
   moderateur: ['reglages'],
 }
 const demos = [['docteur@demo.tn', 'Dr X, administrateur'], ['medecin@demo.tn', 'Autre médecin'], ['secretaire@demo.tn', 'Secrétaire'], ['moderateur@demo.tn', 'Modérateur']]
@@ -63,7 +73,8 @@ function AlerteAttente({ moi, voir }: { moi: Moi; voir: () => void }) {
 
 function App() {
   const [moi, setMoi] = useState<Moi | null>()
-  const [ecran, setEcran] = useState<Ecran>('jour')
+  const [ecran, setEcran] = useState<Ecran>('accueil')
+  const [theme, setTheme] = useState(themeInitial)
   const [patient, setPatient] = useState<string>()
   const { erreur, lancer } = useAction()
   const entrer = async () => {
@@ -78,18 +89,32 @@ function App() {
     ? <><button onClick={() => lancer(entrer)}>Réessayer</button><button onClick={sortir}>Changer de compte</button></> : <p>Chargement…</p>}</div></main>
   if (!moi) return <Connexion entrer={entrer} />
   const aller = (e: Ecran) => { setPatient(undefined); setEcran(e) }
+  const basculer = () => {
+    const t = theme === 'sombre' ? 'clair' : 'sombre'
+    document.documentElement.dataset.theme = t; localStorage.setItem('theme', t); setTheme(t)
+  }
+  const lien = (e: Ecran) => {
+    const [nom, Icone] = ecrans[e]
+    return <button key={e} aria-label={nom} aria-current={e === ecran ? 'page' : undefined} onClick={() => aller(e)}><Icone /><span>{nom}</span></button>
+  }
   const medecin = moi.role === 'admin' || moi.role === 'medecin'
   return (
     <Contexte.Provider value={{ moi, rafraichir: entrer }}>
       <nav>
         <div className="marque"><Croix />{moi.parametres.nom_cabinet}</div>
-        <div className="menu">{menus[moi.role].map((e) => <button key={e} aria-current={e === ecran ? 'page' : undefined} onClick={() => aller(e)}>{ecrans[e]}</button>)}</div>
-        <div className="profil"><span>{moi.nom || moi.email}</span><button className="lien" onClick={sortir}>Quitter</button></div>
+        <div className="menu">{menus[moi.role].filter((e) => !secondaires.includes(e)).map(lien)}</div>
+        <div className="menu2">
+          {menus[moi.role].filter((e) => secondaires.includes(e)).map(lien)}
+          <button aria-label={theme === 'sombre' ? 'Mode clair' : 'Mode sombre'} onClick={basculer}>{theme === 'sombre' ? <Sun /> : <Moon />}<span>{theme === 'sombre' ? 'Mode clair' : 'Mode sombre'}</span></button>
+          <button aria-label="Quitter" onClick={sortir}><LogOut /><span>Quitter</span></button>
+          <p>{moi.nom || moi.email}</p>
+        </div>
       </nav>
       <main className="page">
         {DEMO && <p className="demo">Démo : données fictives</p>}
         {medecin && <AlerteAttente moi={moi} voir={() => aller('jour')} />}
         {patient ? <FichePatient key={patient} id={patient} retour={() => setPatient(undefined)} />
+          : ecran === 'accueil' ? <Accueil ouvrir={setPatient} voir={aller} />
           : ecran === 'jour' ? <Jour ouvrir={setPatient} />
           : ecran === 'patients' ? <Patients ouvrir={setPatient} />
           : ecran === 'planning' ? <Planning ouvrir={setPatient} />

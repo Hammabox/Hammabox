@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import { appel } from './api'
-import { argent, heureFr, isoJour, jourFr } from './outils'
+import { argent, heureFr, isoJour, jourFr, recuPdf } from './outils'
 import type { Caisse, Patient, Rdv, Visite, VisiteBase } from './types'
-import { Champ, ChoixMedecin, ChoixPatient, Erreur, Formulaire, Modale, useAction, useDonnees, useMoi } from './ui'
+import { Allergies, BoutonPdf, Champ, ChoixMedecin, ChoixPatient, Erreur, Formulaire, Modale, useAction, useDonnees, useMoi } from './ui'
 
 export function Payer({ visite, patient, fermer }: { visite: VisiteBase; patient: string; fermer: () => void }) {
   const reste = visite.honoraires - visite.paye
@@ -58,9 +58,11 @@ function LigneVisite({ v, charger, ouvrir }: { v: Visite; charger: () => Promise
         <button className="lien" onClick={() => ouvrir(v.patient_id)}>{v.patient}</button>
         <small>{heureFr(v.arrivee)} · {v.rdv_id ? 'avec rendez-vous' : 'sans rendez-vous'} · {v.medecin}</small>
         {v.maladie && <small>{v.maladie}</small>}
+        {v.allergies && <Allergies texte={v.allergies} />}
         {v.paiements.map((p) => (
           <small key={p.id} className={p.annule_le ? 'barre' : ''}>
             {argent(p.montant)} reçu par {p.par}
+            <BoutonPdf className="lien petit" texte={`reçu n° ${p.numero}`} nom={`Reçu ${p.numero}`} creer={() => recuPdf(moi, v.patient, v.reference, v.medecin, p)} />
             {medecin && !p.annule_le && <button className="lien petit" onClick={() => setModale({ paiement: p.id })}>annuler</button>}
           </small>
         ))}
@@ -86,10 +88,10 @@ function LigneVisite({ v, charger, ouvrir }: { v: Visite; charger: () => Promise
   )
 }
 
-function Arrivee({ fermer }: { fermer: () => void }) {
-  const [p, setP] = useState<Patient>()
+export function Arrivee({ patient, fermer }: { patient?: Patient; fermer: () => void }) {
+  const [p, setP] = useState(patient)
   return (
-    <Modale titre="Arrivée sans rendez-vous" fermer={fermer}>
+    <Modale titre="Arrivée d’un patient" fermer={fermer}>
       {!p ? <ChoixPatient choisir={setP} /> : (
         <Formulaire bouton="Mettre en salle d’attente" envoyer={async (f) => {
           await appel('visite_creer', { p_patient: p.id, p_medecin: f.get('medecin') })

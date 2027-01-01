@@ -11,7 +11,7 @@ Une seule application, trois formes : **Windows (.exe)**, **Android (.apk)** et 
 | Cocher « Ausculté », fixer les honoraires | oui | ses visites | non | non |
 | Encaisser | oui | ses visites | oui | non |
 | Annuler un paiement | oui | ses visites | non | non |
-| Notes médicales | oui | oui | non | non |
+| Notes, allergies, traitements, ordonnances | oui | oui | non | non |
 | Documents | tous | tous | ceux qu'elle a scannés | non |
 | Bilan | tout le cabinet | le sien | total de la caisse du jour | non |
 | Clôtures de caisse et écarts | oui | non | envoie la clôture | non |
@@ -24,9 +24,15 @@ Une seule application, trois formes : **Windows (.exe)**, **Android (.apk)** et 
 3. Le soir, le secrétariat déclare les espèces comptées.
 4. Le bilan du médecin affiche les auscultés non payés, les payés non cochés, les annulations avec leur motif, et l'écart entre espèces comptées et enregistrées.
 
-Un paiement ne se modifie pas et ne s'efface pas. Ces règles sont dans la base de données, pas seulement à l'écran.
+Un paiement ne se modifie pas et ne s'efface pas. Chaque reçu porte un numéro, sans trou dans la suite. Ces règles sont dans la base de données, pas seulement à l'écran.
 
 **Limite :** si un patient paie sans être enregistré et que le médecin ne le remarque pas, l'application ne peut pas le savoir. Le médecin doit cocher chaque patient lui-même et ajouter ceux qui manquent.
+
+## Au quotidien
+
+- **Carte QR** : depuis la fiche du patient, à imprimer ou partager. Le code figure aussi sur chaque reçu. Il ne contient que la référence. On le lit avec la caméra ou un lecteur USB.
+- **Rappel WhatsApp** : le bouton ouvre WhatsApp avec le message prêt ; il reste à appuyer sur Envoyer. « Ouvert le » ne prouve pas que le message est parti.
+- **Ordonnances** : chaque médecin a ses propres modèles. L'application affiche les allergies mais ne vérifie pas les médicaments : le contrôle reste au médecin.
 
 ## Essayer la démo
 
@@ -44,7 +50,7 @@ Sans configuration Supabase, l'application utilise des patients fictifs, effacé
 ## Mise en service
 
 1. Créer un projet sur [supabase.com](https://supabase.com).
-2. **SQL Editor** : coller et lancer `supabase/migrations/20270101000000_cabinet.sql`.
+2. **SQL Editor** : coller et lancer, dans cet ordre, chaque fichier de `supabase/migrations/` : `20270101000000_cabinet.sql`, puis `20270102000000_lot1.sql`.
 3. **Authentication** : désactiver l'inscription libre, puis créer les comptes avec *Add user*.
 4. **SQL Editor** : désigner le Dr X, une seule fois :
    ```sql

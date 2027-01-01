@@ -2,11 +2,11 @@ import { useState } from 'react'
 import { appel } from './api'
 import { isoJour, jourFr, plus, versDate } from './outils'
 import type { Patient, Rdv } from './types'
-import { Champ, ChoixMedecin, ChoixPatient, Erreur, Formulaire, Modale, useAction, useDonnees } from './ui'
+import { Champ, ChoixMedecin, ChoixPatient, Erreur, Formulaire, Modale, useAction, useDonnees, WhatsApp } from './ui'
 
 const lundi = (j: string) => plus(j, -((versDate(j).getUTCDay() + 6) % 7))
 
-function NouveauRdv({ jour, fermer }: { jour: string; fermer: () => void }) {
+export function NouveauRdv({ jour, fermer }: { jour: string; fermer: () => void }) {
   const [p, setP] = useState<Patient>()
   return (
     <Modale titre="Nouveau rendez-vous" fermer={fermer}>
@@ -71,6 +71,7 @@ export function Planning({ ouvrir }: { ouvrir: (id: string) => void }) {
                 <div key={r.id} className={`rdv ${r.statut}`}>
                   <b>{r.heure}</b><button className="lien" onClick={() => ouvrir(r.patient_id)}>{r.patient}</button>
                   <small>{r.medecin}{r.motif && ` · ${r.motif}`}</small>
+                  {r.statut === 'prevu' && r.jour >= auj && <WhatsApp rdv={r} />}
                   {r.statut === 'prevu' && <button className="lien petit" disabled={occupe} onClick={() => confirm(`Annuler le rendez-vous de ${r.patient} ?`) && lancer(async () => { await appel('rdv_statut', { p_id: r.id, p_statut: 'annule' }); await rdv.charger() })}>annuler</button>}
                   {r.statut === 'absent' && <small>Absent</small>}
                 </div>

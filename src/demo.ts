@@ -1,7 +1,8 @@
 // Mode démo : la vraie base (même fichier SQL que Supabase) tourne en mémoire.
 // Sert aussi aux tests automatiques, qui vérifient donc les vraies règles.
 import { PGlite } from '@electric-sql/pglite'
-import migration from '../supabase/migrations/20270101000000_cabinet.sql?raw'
+import cabinet from '../supabase/migrations/20270101000000_cabinet.sql?raw'
+import lot1 from '../supabase/migrations/20270102000000_lot1.sql?raw'
 
 // Le strict minimum de ce que Supabase fournit d'origine.
 const socle = `
@@ -27,13 +28,17 @@ export const comptes = [
 export async function creerBase() {
   const db = await PGlite.create()
   await db.exec(socle)
-  await db.exec(migration)
+  await db.exec(cabinet)
+  await db.exec(lot1)
   for (const c of comptes) {
     await db.query('insert into auth.users (email) values ($1)', [c.email])
     await db.query('update utilisateurs set nom = $2, role = $3, tarif = $4, actif = true where email = $1',
       [c.email, c.nom, c.role, c.tarif])
   }
+  return lier(db)
+}
 
+export function lier(db: PGlite) {
   // Appelle une fonction exactement comme le ferait Supabase : rôle
   // « authenticated » et identité de la personne connectée.
   async function appeler(uid: string | null, fn: string, args: Record<string, unknown> = {}) {
@@ -52,7 +57,7 @@ export async function creerBase() {
 
   return { db, appeler, id }
 }
-export type Base = Awaited<ReturnType<typeof creerBase>>
+export type Base = ReturnType<typeof lier>
 
 export async function remplir({ db, appeler, id }: Base) {
   const doc = (await id('docteur@demo.tn'))!, autre = (await id('medecin@demo.tn'))!, sec = (await id('secretaire@demo.tn'))!
@@ -81,6 +86,11 @@ export async function remplir({ db, appeler, id }: Base) {
   await appeler(sec, 'paiement_ajouter', { p_visite: visites[0], p_montant: 50, p_mode: 'especes' })
   await appeler(sec, 'paiement_ajouter', { p_visite: visites[1], p_montant: 50, p_mode: 'carte' })
   await appeler(doc, 'note_ajouter', { p_patient: ids[0], p_texte: 'Tension 14/9. Poursuivre le traitement, contrôle dans un mois.' })
+  await appeler(doc, 'alertes_enregistrer', { p_patient: ids[0], p_allergies: 'Pénicilline', p_traitements: 'Amlodipine 5 mg' })
+  await appeler(doc, 'alertes_enregistrer', { p_patient: ids[3], p_allergies: 'Aspirine', p_traitements: '' })
+  await appeler(doc, 'ordonnance_ajouter', { p_patient: ids[0], p_texte: 'Amlodipine 5 mg\n1 comprimé le matin, 30 jours' })
+  await appeler(doc, 'modele_enregistrer', { p_nom: 'Fièvre adulte', p_texte: 'Paracétamol 1 g\n1 comprimé toutes les 6 heures si besoin, 5 jours' })
+  await appeler(doc, 'modele_enregistrer', { p_nom: 'Bilan sanguin', p_texte: 'NFS, glycémie à jeun, créatinine, bilan lipidique' })
   const jours = [1, 1, 2, 2, 3, 5, 6, 8]
   for (const [i, j] of jours.entries()) {
     const { rows } = await db.query<{ j: string }>("select (aujourdhui() + $1::int)::text as j", [j])

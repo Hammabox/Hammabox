@@ -1,13 +1,16 @@
+import { QrCode } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { appel, deposerDocument, lireDocument } from './api'
-import { Payer } from './Jour'
-import { argent, certificatPdf, dateFr, heureFr, isoJour, jourFr, mobile, ordonnancePdf, partager, scannerBureau, scannerTelephone } from './outils'
+import { Arrivee, Payer } from './Jour'
+import { Ordonnance } from './Ordonnance'
+import { argent, cartePdf, certificatPdf, dateFr, heureFr, isoJour, jourFr, mobile, recuPdf, scannerBureau, scannerTelephone } from './outils'
+import { ScanQr } from './Qr'
 import type { Doc, Fiche, Patient, VisiteBase } from './types'
-import { Champ, Erreur, Formulaire, Modale, useAction, useDonnees, useMoi } from './ui'
+import { Allergies, Apercu, BoutonPdf, Champ, Erreur, Formulaire, Modale, useAction, useDonnees, useMoi } from './ui'
 
 const types: Record<string, string> = { ordonnance: 'Ordonnance', analyse: 'Analyse', rapport: 'Rapport', bilan: 'Bilan', certificat: 'Certificat', cnam: 'CNAM', assurance: 'Assurance maladie', autre: 'Autre' }
 
-function FormPatient({ patient, fini, fermer }: { patient?: Patient; fini: (p: Patient) => void; fermer: () => void }) {
+export function FormPatient({ patient, fini, fermer }: { patient?: Patient; fini: (p: Patient) => void; fermer: () => void }) {
   const [doublon, setDoublon] = useState<Patient>()
   return (
     <Modale titre={patient ? 'Modifier la fiche' : 'Nouveau patient'} fermer={fermer}>
@@ -37,10 +40,11 @@ function FormPatient({ patient, fini, fermer }: { patient?: Patient; fini: (p: P
 export function Patients({ ouvrir }: { ouvrir: (id: string) => void }) {
   const [q, setQ] = useState('')
   const [nouveau, setNouveau] = useState(false)
+  const [qr, setQr] = useState(false)
   const { data, erreur } = useDonnees<Patient[]>('patients_chercher', { q })
   return (
     <>
-      <header className="titre"><h1>Patients</h1><button className="principal" onClick={() => setNouveau(true)}>Nouveau patient</button></header>
+      <header className="titre"><h1>Patients</h1><div className="boutons"><button onClick={() => setQr(true)}><QrCode />Scanner une carte</button><button className="principal" onClick={() => setNouveau(true)}>Nouveau patient</button></div></header>
       <input type="search" className="recherche" placeholder="Nom, téléphone, email ou référence" aria-label="Chercher un patient" value={q} onChange={(e) => setQ(e.target.value)} />
       <Erreur>{erreur}</Erreur>
       <ul className="liste">
@@ -50,6 +54,7 @@ export function Patients({ ouvrir }: { ouvrir: (id: string) => void }) {
       </ul>
       {data?.length === 0 && <p className="vide">Aucun patient trouvé.</p>}
       {data?.length === 100 && <p className="aide">Seuls les 100 premiers résultats sont affichés. Précisez la recherche.</p>}
+      {qr && <ScanQr ouvrir={ouvrir} fermer={() => setQr(false)} />}
       {nouveau && <FormPatient fermer={() => setNouveau(false)} fini={(p) => ouvrir(p.id)} />}
     </>
   )
@@ -86,27 +91,21 @@ function AjoutDocument({ patient, fermer }: { patient: Patient; fermer: () => vo
 function Document({ doc, patient, fermer }: { doc: Doc; patient: Patient; fermer: () => void }) {
   const { moi } = useMoi()
   const [blob, setBlob] = useState<Blob>()
-  const [url, setUrl] = useState('')
   const [envoye, setEnvoye] = useState(false)
   const { erreur, lancer } = useAction()
   useEffect(() => {
-    let u = '', fini = false
+    let fini = false
     void lancer(async () => {
-      const b = await lireDocument(doc.chemin)
-      if (fini) return
-      u = URL.createObjectURL(b); setBlob(b); setUrl(u)
+      // Le type vient de la base : le stockage ne le renvoie pas toujours.
+      const b = new Blob([await lireDocument(doc.chemin)], { type: doc.mime })
+      if (!fini) setBlob(b)
     })
-    return () => { fini = true; URL.revokeObjectURL(u) }
+    return () => { fini = true }
   }, [doc.chemin])
-  const pdf = doc.mime === 'application/pdf'
   return (
     <Modale titre={doc.nom} fermer={fermer}>
       <Erreur>{erreur}</Erreur>
-      {url && (!pdf ? <img className="apercu" src={url} alt={doc.nom} /> : mobile ? null : <iframe className="apercu" src={url} title={doc.nom} />)}
-      {blob && <div className="boutons">
-        {mobile ? <button className="principal" onClick={() => lancer(() => partager(doc.nom, blob))}>Ouvrir, imprimer ou partager</button>
-          : <a className="bouton" href={url} download={`${doc.nom}.${pdf ? 'pdf' : doc.mime.split('/')[1]}`}>Télécharger</a>}
-      </div>}
+      {blob && <Apercu nom={doc.nom} blob={blob} />}
       {moi.role !== 'secretaire' && (envoye ? <p className="succes">Email ajouté à la file d’envoi.</p> : patient.email ? (
         <Formulaire bouton={`Envoyer à ${patient.email}`} envoyer={async (f) => { await appel('email_document', { p_document: doc.id, p_message: f.get('message') }); setEnvoye(true) }}>
           <Champ nom="Message au patient"><textarea name="message" rows={4} required defaultValue={`Bonjour ${patient.prenom} ${patient.nom},\n\nVeuillez trouver votre document en pièce jointe.\n\n${moi.nom}`} /></Champ>
@@ -119,7 +118,7 @@ export function FichePatient({ id, retour }: { id: string; retour: () => void })
   const { moi } = useMoi()
   const medecin = moi.role !== 'secretaire'
   const { data, erreur, charger } = useDonnees<Fiche>('patient_fiche', { p_id: id })
-  const [modale, setModale] = useState<'modifier' | 'scan' | 'certificat' | 'ordonnance' | Doc | { payer: VisiteBase } | null>(null)
+  const [modale, setModale] = useState<'modifier' | 'scan' | 'certificat' | 'ordonnance' | 'alertes' | 'arrivee' | Doc | { payer: VisiteBase } | null>(null)
   const fermer = () => { setModale(null); void charger() }
   if (!data) return <><button className="lien" onClick={retour}>Retour</button><Erreur>{erreur}</Erreur></>
   const p = data.patient
@@ -134,7 +133,9 @@ export function FichePatient({ id, retour }: { id: string; retour: () => void })
     ...data.visites.map((v) => ({ cle: v.id, le: v.arrivee, contenu: <>
       <b>{v.annulee_le ? 'Visite annulée' : v.ausculte_le ? 'Consultation' : 'En attente'}</b> avec {v.medecin} · {argent(v.honoraires)}
       {!v.annulee_le && (v.paye < v.honoraires
-        ? <button className="lien petit" onClick={() => setModale({ payer: v })}>encaisser {argent(v.honoraires - v.paye)}</button> : ' · payé')}</> })),
+        ? <button className="lien petit" onClick={() => setModale({ payer: v })}>encaisser {argent(v.honoraires - v.paye)}</button> : ' · payé')}
+      {v.paiements.map((x) => <small key={x.id} className={x.annule_le ? 'barre' : ''}>{argent(x.montant)}
+        <BoutonPdf className="lien petit" texte={`reçu n° ${x.numero}`} nom={`Reçu ${x.numero}`} creer={() => recuPdf(moi, `${p.prenom} ${p.nom}`, p.reference, v.medecin, x)} /></small>)}</> })),
     ...(data.notes ?? []).map((n) => ({ cle: `n${n.id}`, le: n.cree_le, contenu: <><b>Note</b> de {n.auteur}<p className="note">{n.texte}</p></> })),
     ...data.rdv.filter((r) => r.statut !== 'arrive').map((r) => ({ cle: r.id, le: r.debut, contenu: <>
       <b>Rendez-vous {{ prevu: 'prévu', annule: 'annulé', absent: 'manqué', arrive: '' }[r.statut]}</b> avec {r.medecin} {r.motif && `· ${r.motif}`}</> })),
@@ -146,6 +147,11 @@ export function FichePatient({ id, retour }: { id: string; retour: () => void })
         <div><h1>{p.prenom} {p.nom}</h1><p className="reference">{p.reference}</p></div>
         <button onClick={() => setModale('modifier')}>Modifier</button>
       </header>
+      {medecin && <div className="alertes">
+        <div><Allergies texte={data.alertes?.allergies ?? null} />
+          {data.alertes?.traitements && <p><b>Traitements en cours :</b> {data.alertes.traitements}</p>}</div>
+        <button className="lien" onClick={() => setModale('alertes')}>{data.alertes ? 'Modifier' : 'Renseigner'}</button>
+      </div>}
       <dl className="infos">
         <div><dt>Téléphone</dt><dd>{p.telephone ? <a href={`tel:${p.telephone}`}>{p.telephone}</a> : '–'}</dd></div>
         <div><dt>Email</dt><dd>{p.email || '–'}</dd></div>
@@ -154,6 +160,8 @@ export function FichePatient({ id, retour }: { id: string; retour: () => void })
       </dl>
       <div className="boutons">
         <button className="principal" onClick={() => setModale('scan')}>Scanner un document</button>
+        <button onClick={() => setModale('arrivee')}>Mettre en salle d’attente</button>
+        <BoutonPdf texte="Carte QR" nom={`Carte ${p.reference}`} creer={() => cartePdf(moi, p)} />
         {medecin && <><button onClick={() => setModale('certificat')}>Certificat</button><button onClick={() => setModale('ordonnance')}>Ordonnance</button></>}
       </div>
       <div className="colonnes">
@@ -178,9 +186,13 @@ export function FichePatient({ id, retour }: { id: string; retour: () => void })
           <Champ nom="Durée du repos (jours)"><input name="jours" type="number" min="1" max="365" required autoFocus /></Champ>
           <p className="aide">Tout le reste est rempli automatiquement. Le certificat commence aujourd’hui.</p>
         </Formulaire></Modale>}
-      {modale === 'ordonnance' && <Modale titre="Ordonnance" fermer={fermer}>
-        <Formulaire bouton="Créer l’ordonnance" envoyer={async (f) => creer('ordonnance', 'Ordonnance', await ordonnancePdf(moi, p, String(f.get('texte'))))}>
-          <Champ nom="Prescription"><textarea name="texte" rows={8} required autoFocus /></Champ>
+      {modale === 'ordonnance' && <Ordonnance fiche={data} creer={creer} fermer={fermer} />}
+      {modale === 'arrivee' && <Arrivee patient={p} fermer={fermer} />}
+      {modale === 'alertes' && <Modale titre="Allergies et traitements" fermer={fermer}>
+        <Formulaire bouton="Enregistrer" envoyer={async (f) => { await appel('alertes_enregistrer', { p_patient: id, p_allergies: f.get('allergies'), p_traitements: f.get('traitements') }); fermer() }}>
+          <Champ nom="Allergies"><input name="allergies" defaultValue={data.alertes?.allergies} autoFocus /></Champ>
+          <p className="aide">Laisser vide signifie : aucune allergie connue.</p>
+          <Champ nom="Traitements en cours"><textarea name="traitements" rows={3} defaultValue={data.alertes?.traitements} /></Champ>
         </Formulaire></Modale>}
       {modale !== null && typeof modale === 'object' && ('payer' in modale
         ? <Payer visite={modale.payer} patient={`${p.prenom} ${p.nom}`} fermer={fermer} />

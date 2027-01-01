@@ -1,5 +1,6 @@
-import { beforeEach, describe, expect, it } from 'vitest'
-import { creerBase, remplir, type Base } from '../src/demo'
+import type { PGlite } from '@electric-sql/pglite'
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { creerBase, lier, remplir, type Base } from '../src/demo'
 import type { Bilan, Caisse, Fiche, Visite } from '../src/types'
 
 let b: Base, doc: string, med: string, sec: string, mod: string, patient: string
@@ -10,8 +11,11 @@ const visite = (p = patient, m = doc) => appel<string>(sec, 'visite_creer', { p_
 const nouveau = async (nom: string, extra = {}) => (await appel<{ patient: { id: string; reference: string } }>(
   sec, 'patient_enregistrer', { p: { nom, prenom: 'Test', email: `${nom}@example.com`, ...extra } })).patient
 
+let modele: Base
+beforeAll(async () => { modele = await creerBase() }, 30000)
+afterEach(() => b.db.close())
 beforeEach(async () => {
-  b = await creerBase();
+  b = lier(await modele.db.clone() as PGlite);
   [doc, med, sec, mod] = (await Promise.all(['docteur', 'medecin', 'secretaire', 'moderateur'].map((n) => b.id(`${n}@demo.tn`)))) as string[]
   patient = (await nouveau('a')).id
 }, 30000)
@@ -71,7 +75,7 @@ describe('contrôle de la caisse', () => {
 describe('accès', () => {
   it('bloque les tables, les anonymes, les comptes inactifs et les fonctions internes', async () => {
     const tables = (await b.db.query<{ t: string }>("select tablename as t from pg_tables where schemaname = 'public'")).rows
-    expect(tables.length).toBe(11)
+    expect(tables.length).toBe(14)
     for (const { t } of tables) for (const r of ['anon', 'authenticated'])
       await expect(b.db.transaction(async (tx) => { await tx.exec(`set local role ${r}`); await tx.exec(`select * from ${t}`) }), t).rejects.toThrow('permission denied')
     await expect(appel(null, 'moi')).rejects.toThrow('permission denied')
@@ -97,6 +101,57 @@ describe('accès', () => {
     await expect(m(sec, 'medecin')).rejects.toThrow('administrateur')
     await expect(m(doc, 'secretaire')).rejects.toThrow('administrateur')
     await m(sec, 'secretaire')
+  })
+})
+
+describe('lot 1', () => {
+  it('numérote les reçus sans trou, même après un refus, et fige le numéro', async () => {
+    const payer = (v: string, m: number) => appel(sec, 'paiement_ajouter', { p_visite: v, p_montant: m, p_mode: 'especes' })
+    const v = await visite()
+    await payer(v, 10)
+    await expect(payer(v, 999)).rejects.toThrow()
+    await expect(payer(v, -1)).rejects.toThrow()
+    await payer(v, 10)
+    const [x] = await appel<Visite[]>(sec, 'visites_du_jour', { p_jour: await jour() })
+    expect(x.paiements.map((p) => p.numero)).toEqual([1, 2])
+    await expect(b.db.exec('update paiements set numero = 9 where numero = 1')).rejects.toThrow('modifié')
+  })
+
+  it('réserve allergies et ordonnances aux médecins', async () => {
+    await visite()
+    await appel(doc, 'alertes_enregistrer', { p_patient: patient, p_allergies: 'Pénicilline', p_traitements: 'x' })
+    await appel(doc, 'ordonnance_ajouter', { p_patient: patient, p_texte: 'un' })
+    await appel(med, 'ordonnance_ajouter', { p_patient: patient, p_texte: 'deux' })
+    expect(await appel(med, 'patient_fiche', { p_id: patient })).toMatchObject({ alertes: { allergies: 'Pénicilline' }, derniere_ordonnance: { texte: 'deux' } })
+    const vu = JSON.stringify([await appel(sec, 'patient_fiche', { p_id: patient }), await appel(sec, 'visites_du_jour', { p_jour: await jour() }), await appel(sec, 'patients_chercher', { q: '' })])
+    expect(vu).not.toContain('Pénicilline'); expect(vu).not.toContain('deux')
+    for (const [f, a] of [['alertes_enregistrer', { p_patient: patient, p_allergies: '', p_traitements: '' }], ['modeles_liste', {}], ['ordonnance_ajouter', { p_patient: patient, p_texte: 'x' }]] as const)
+      await expect(appel(sec, f, a)).rejects.toThrow('Accès refusé')
+  })
+
+  it('garde les modèles propres à chaque médecin', async () => {
+    await appel(doc, 'modele_enregistrer', { p_nom: 'a', p_texte: '1' })
+    await appel(doc, 'modele_enregistrer', { p_nom: 'a', p_texte: '2' })
+    const m = await appel<{ id: string; texte: string }[]>(doc, 'modeles_liste')
+    expect(m).toMatchObject([{ texte: '2' }])
+    await appel(med, 'modele_supprimer', { p_id: m[0].id })
+    expect(await appel(med, 'modeles_liste')).toEqual([])
+    expect(await appel(doc, 'modeles_liste')).toHaveLength(1)
+  })
+
+  it('rattache le patient scanné à son rendez-vous du jour', async () => {
+    await b.db.query("insert into rendez_vous (patient_id, medecin_id, debut) values ($1, $2, now())", [patient, doc])
+    await visite()
+    const [v] = await appel<Visite[]>(sec, 'visites_du_jour', { p_jour: await jour() })
+    expect(v.rdv_id).not.toBeNull()
+  })
+
+  it('n’ouvre aucune fonction aux anonymes ni les fonctions internes aux comptes', async () => {
+    const ouvertes = async (r: string) => (await b.db.query<{ f: string }>(
+      `select proname as f from pg_proc where pronamespace = 'public'::regnamespace and has_function_privilege('${r}', oid, 'execute')`)).rows.map((x) => x.f)
+    expect(await ouvertes('anon')).toEqual([])
+    const a = await ouvertes('authenticated')
+    for (const f of ['numeroter_recu', 'paiements_de', 'tracer', 'preparer_email', 'initialiser_admin']) expect(a).not.toContain(f)
   })
 })
 

@@ -40,7 +40,8 @@ export async function connexion(email: string, motDePasse: string) {
 
 export async function deconnexion() {
   demoUid = null
-  await supabase?.auth.signOut()
+  // « local » : ne ferme pas la session ouverte sur un autre appareil.
+  await supabase?.auth.signOut({ scope: 'local' })
 }
 
 export async function deposerDocument(uid: string, patient: string, type: string, nom: string, fichier: Blob) {
@@ -61,4 +62,40 @@ export async function lireDocument(chemin: string): Promise<Blob> {
   const { data, error } = await supabase.storage.from('documents').download(chemin)
   if (error) throw new Error(error.message)
   return data
+}
+
+export async function changerMotDePasse(password: string) {
+  const { error } = await supabase!.auth.updateUser({ password })
+  if (error) throw new Error(error.message)
+}
+
+const ok = <T>({ data, error }: { data: T; error: Error | null }) => { if (error) throw new Error(error.message); return data as NonNullable<T> }
+
+/** Second facteur (application de codes). La base refuse tout accès tant que le code n'est pas donné. */
+export const doubleFacteur = {
+  async requis() {
+    if (!supabase) return false
+    const n = ok(await supabase.auth.mfa.getAuthenticatorAssuranceLevel())
+    return n.nextLevel === 'aal2' && n.currentLevel !== 'aal2'
+  },
+  async actif() {
+    return ok(await supabase!.auth.mfa.listFactors()).totp[0]?.id ?? null
+  },
+  async preparer() {
+    // Un essai abandonné laisse un facteur non vérifié qui bloquerait le suivant.
+    for (const f of ok(await supabase!.auth.mfa.listFactors()).all)
+      if (f.status === 'unverified') ok(await supabase!.auth.mfa.unenroll({ factorId: f.id }))
+    const f = ok(await supabase!.auth.mfa.enroll({ factorType: 'totp' }))
+    return { id: f.id, qr: f.totp.qr_code, secret: f.totp.secret }
+  },
+  async verifier(code: string, id?: string) {
+    const factorId = id ?? (await this.actif())
+    if (!factorId) throw new Error('Aucun code de sécurité sur ce compte')
+    const { error } = await supabase!.auth.mfa.challengeAndVerify({ factorId, code: code.trim() })
+    if (error) throw new Error('Code incorrect ou expiré')
+  },
+  async desactiver(factorId: string) {
+    ok(await supabase!.auth.mfa.unenroll({ factorId }))
+    await supabase!.auth.refreshSession()
+  },
 }

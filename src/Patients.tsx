@@ -1,6 +1,7 @@
 import { QrCode } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { appel, deposerDocument, lireDocument } from './api'
+import { Constantes } from './Constantes'
 import { Arrivee, Payer } from './Jour'
 import { Ordonnance } from './Ordonnance'
 import { argent, cartePdf, certificatPdf, dateFr, heureFr, isoJour, jourFr, mobile, recuPdf, scannerBureau, scannerTelephone } from './outils'
@@ -164,6 +165,7 @@ export function FichePatient({ id, retour }: { id: string; retour: () => void })
         <BoutonPdf texte="Carte QR" nom={`Carte ${p.reference}`} creer={() => cartePdf(moi, p)} />
         {medecin && <><button onClick={() => setModale('certificat')}>Certificat</button><button onClick={() => setModale('ordonnance')}>Ordonnance</button></>}
       </div>
+      {data.constantes && <Constantes patient={id} mesures={data.constantes} charger={charger} />}
       <div className="colonnes">
         <section><h2>Documents</h2>
           {!data.documents.length && <p className="vide">{medecin ? 'Aucun document.' : 'Vous n’avez scanné aucun document pour ce patient.'}</p>}

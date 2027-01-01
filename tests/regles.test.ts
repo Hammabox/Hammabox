@@ -1,7 +1,7 @@
 import type { PGlite } from '@electric-sql/pglite'
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { creerBase, lier, remplir, type Base } from '../src/demo'
-import type { Bilan, Caisse, Fiche, Visite } from '../src/types'
+import type { Bilan, Caisse, Fiche, Stats, Visite } from '../src/types'
 
 let b: Base, doc: string, med: string, sec: string, mod: string, patient: string
 const appel = <T = unknown>(u: string | null, fn: string, a?: Record<string, unknown>) => b.appeler(u, fn, a) as Promise<T>
@@ -75,7 +75,7 @@ describe('contrôle de la caisse', () => {
 describe('accès', () => {
   it('bloque les tables, les anonymes, les comptes inactifs et les fonctions internes', async () => {
     const tables = (await b.db.query<{ t: string }>("select tablename as t from pg_tables where schemaname = 'public'")).rows
-    expect(tables.length).toBe(14)
+    expect(tables.length).toBe(16)
     for (const { t } of tables) for (const r of ['anon', 'authenticated'])
       await expect(b.db.transaction(async (tx) => { await tx.exec(`set local role ${r}`); await tx.exec(`select * from ${t}`) }), t).rejects.toThrow('permission denied')
     await expect(appel(null, 'moi')).rejects.toThrow('permission denied')
@@ -152,6 +152,64 @@ describe('lot 1', () => {
     expect(await ouvertes('anon')).toEqual([])
     const a = await ouvertes('authenticated')
     for (const f of ['numeroter_recu', 'paiements_de', 'tracer', 'preparer_email', 'initialiser_admin']) expect(a).not.toContain(f)
+  })
+})
+
+describe('lot 2 et sécurité', () => {
+  it('bloque tout, fichiers compris, sans le second facteur une fois activé', async () => {
+    await appel(doc, 'document_ajouter', { p_patient: patient, p_type: 'analyse', p_nom: 'a', p_chemin: `${doc}/a`, p_mime: 'x' })
+    await b.db.query("insert into auth.mfa_factors values ($1, 'verified')", [doc])
+    await expect(appel(doc, 'patients_chercher', { q: '' })).rejects.toThrow('Code de sécurité')
+    await expect(appel(doc, 'moi')).rejects.toThrow('Code de sécurité')
+    expect(await appel(doc, 'fichier_lisible', { p_chemin: `${doc}/a` })).toBe(false)
+    expect(await appel(doc, 'fichier_deposable', { chemin: `${doc}/b` })).toBe(false)
+    await b.db.exec("set app.aal = 'aal2'")
+    await appel(doc, 'moi')
+    expect(await appel(doc, 'fichier_lisible', { p_chemin: `${doc}/a` })).toBe(true)
+  })
+
+  it('ne donne au compte écran que les numéros appelés', async () => {
+    const ecran = (await b.id('ecran@demo.tn'))!
+    const v = await visite()
+    await appel(doc, 'visite_appeler', { p_id: v })
+    const vu = await appel(ecran, 'ecran_attente')
+    expect(vu).toMatchObject({ attente: 0, appels: [{ ticket: 1, medecin: 'Dr Salma Trabelsi' }] })
+    expect(JSON.stringify(vu)).not.toContain('Test')
+    const j = await jour()
+    for (const [f, a] of [['patients_chercher', { q: '' }], ['patient_fiche', { p_id: patient }], ['visites_du_jour', { p_jour: j }], ['rdv_liste', { du: j, au: j }], ['caisse_du_jour', {}], ['statistiques', {}]] as const)
+      await expect(appel(ecran, f, a), f).rejects.toThrow('Accès refusé')
+    expect(await appel(ecran, 'fichier_deposable', { chemin: `${ecran}/x` })).toBe(false)
+  })
+
+  it('trace qui ouvre quel dossier, et chaque export', async () => {
+    await appel(sec, 'patient_fiche', { p_id: patient }); await appel(sec, 'patient_fiche', { p_id: patient })
+    expect(await appel(doc, 'journal_liste', { p_dossiers: true })).toMatchObject([{ action: 'dossier_ouvert', par: 'Ines (secrétariat)' }])
+    const j = await jour()
+    await appel(doc, 'export_donnees', { p_du: j, p_au: j })
+    expect(await appel(doc, 'journal_liste', { p_dossiers: false })).toContainEqual(expect.objectContaining({ action: 'export_excel' }))
+    for (const u of [med, sec, mod]) await expect(appel(u, 'export_donnees', { p_du: j, p_au: j })).rejects.toThrow('Accès refusé')
+  })
+
+  it('calcule le résultat du mois et cache les dépenses aux autres', async () => {
+    const v = await visite()
+    await appel(doc, 'visite_ausculter', { p_id: v, p_ausculte: true, p_honoraires: 50 })
+    await appel(sec, 'paiement_ajouter', { p_visite: v, p_montant: 50, p_mode: 'especes' })
+    await appel(doc, 'depense_ajouter', { p_jour: await jour(), p_categorie: 'loyer', p_libelle: '', p_montant: 20 })
+    const s = await appel<Stats>(doc, 'statistiques')
+    expect(s.mois).toHaveLength(12)
+    expect(s.mois[11]).toMatchObject({ auscultes: 1, travail: 50, encaisse: 50, depenses: 20 })
+    expect((await appel<Stats>(med, 'statistiques')).mois[11]).toMatchObject({ travail: 0, depenses: null })
+    for (const u of [med, sec, mod]) await expect(appel(u, 'depenses_liste', { p_du: await jour(), p_au: await jour() })).rejects.toThrow('Accès refusé')
+  })
+
+  it('refuse les mesures incohérentes et les cache au secrétariat', async () => {
+    const m = (s: number | null, d: number | null, p: number | null = null) => appel(doc, 'constantes_ajouter', { p_patient: patient, p_systolique: s, p_diastolique: d, p_poids: p, p_glycemie: null })
+    await expect(m(null, null)).rejects.toThrow('au moins'); await expect(m(120, null)).rejects.toThrow('deux valeurs'); await expect(m(80, 120)).rejects.toThrow('inversée')
+    await m(120, 80, 70.5)
+    const f = await appel<Fiche>(doc, 'patient_fiche', { p_id: patient })
+    expect(f.constantes).toMatchObject([{ systolique: 120, poids: 70.5 }])
+    expect((await appel<Fiche>(sec, 'patient_fiche', { p_id: patient })).constantes).toBeNull()
+    await expect(appel(med, 'constante_supprimer', { p_id: f.constantes![0].id })).rejects.toThrow('auteur')
   })
 })
 

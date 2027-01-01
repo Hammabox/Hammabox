@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, net, protocol, shell } = require('electron')
+const { app, BrowserWindow, ipcMain, net, protocol, session, shell } = require('electron')
 const { execFile } = require('node:child_process')
 const fs = require('node:fs/promises')
 const os = require('node:os')
@@ -34,11 +34,19 @@ ipcMain.handle('scanner', async () => {
   }
 })
 
+// Seuls le code livré et Supabase sont autorisés : rien ne peut partir ailleurs.
+const CSP = ["default-src 'none'", "script-src 'self' blob: 'wasm-unsafe-eval'", "worker-src 'self' blob:", "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' blob: data:", "media-src 'self' blob:", "font-src 'self'", "frame-src blob:", "connect-src 'self' blob: data: https://*.supabase.co", "base-uri 'none'", "form-action 'none'"].join('; ')
+
 app.whenReady().then(() => {
-  protocol.handle('app', (req) => {
+  session.defaultSession.setPermissionRequestHandler((_, p, ok) => ok(['media', 'notifications', 'fullscreen', 'screen-wake-lock'].includes(p)))
+  protocol.handle('app', async (req) => {
     const f = path.join(DIST, decodeURIComponent(new URL(req.url).pathname))
     if (!f.startsWith(DIST + path.sep)) return new Response('Interdit', { status: 403 })
-    return net.fetch(pathToFileURL(f).toString())
+    const r = await net.fetch(pathToFileURL(f).toString())
+    const headers = new Headers(r.headers)
+    headers.set('Content-Security-Policy', CSP)
+    return new Response(r.body, { status: r.status, headers })
   })
   const w = new BrowserWindow({
     width: 1280, height: 820, autoHideMenuBar: true,

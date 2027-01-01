@@ -50,8 +50,15 @@ export async function scannerBureau(): Promise<Blob | null> {
   return image && new Blob([image], { type: 'image/jpeg' })
 }
 
-/** Sur téléphone, un PDF s'ouvre, s'imprime ou se partage via les applications installées. */
-export async function partager(nom: string, blob: Blob) {
+/** Efface les copies laissées par un partage : elles contiennent des données de patients. */
+export async function effacerPartages() {
+  if (!mobile) return
+  const { Filesystem, Directory } = await import('@capacitor/filesystem')
+  await Filesystem.rmdir({ path: 'partage', directory: Directory.Cache, recursive: true }).catch(() => {})
+}
+
+/** Sur téléphone, un fichier s'ouvre, s'imprime ou se partage via les applications installées. */
+export async function partager(nom: string, blob: Blob, ext = blob.type === 'application/pdf' ? 'pdf' : blob.type.split('/')[1] || 'bin') {
   const { Filesystem, Directory } = await import('@capacitor/filesystem')
   const { Share } = await import('@capacitor/share')
   const data = await new Promise<string>((ok, ko) => {
@@ -60,9 +67,38 @@ export async function partager(nom: string, blob: Blob) {
     l.onerror = () => ko(l.error)
     l.readAsDataURL(blob)
   })
-  const ext = blob.type === 'application/pdf' ? 'pdf' : blob.type.split('/')[1] || 'bin'
-  const { uri } = await Filesystem.writeFile({ path: `${nom.replace(/[^\p{L}\p{N} -]/gu, '_')}.${ext}`, data, directory: Directory.Cache })
+  await effacerPartages()
+  const { uri } = await Filesystem.writeFile({ path: `partage/${nom.replace(/[^\p{L}\p{N} -]/gu, '_')}.${ext}`, data, directory: Directory.Cache, recursive: true })
   try { await Share.share({ title: nom, files: [uri] }) } catch (e) { if (!/cancel/i.test(String(e))) throw e }
+}
+
+export async function enregistrer(nom: string, ext: string, blob: Blob) {
+  if (mobile) return partager(nom, blob, ext)
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(blob); a.download = `${nom}.${ext}`; a.click()
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000)
+}
+
+interface Export {
+  paiements: { numero: number; jour: string; reference: string; patient: string; medecin: string; mode: Paiement['mode']; montant: number; par: string; annule: boolean; motif: string | null }[]
+  patients: { reference: string; nom: string; prenom: string; telephone: string; email: string }[]
+  depenses: { jour: string; categorie: string; libelle: string; montant: number }[]
+}
+export async function exporterExcel(d: Export, categories: Record<string, string>): Promise<Blob> {
+  const { default: ecrire } = await import('write-excel-file/browser')
+  // Type « String » imposé : un nom commençant par « = » ne devient jamais une formule.
+  const t = (value: string) => ({ value, type: String })
+  const n = (value: number) => ({ value, type: Number, format: '#,##0.000' })
+  const j = (x: string) => ({ value: versDate(x), type: Date, format: 'dd/mm/yyyy' })
+  const feuille = (sheet: string, titres: string[], lignes: object[][], largeurs: number[]) =>
+    ({ sheet, data: [titres.map((value) => ({ value, type: String, fontWeight: 'bold' as const })), ...lignes], columns: largeurs.map((width) => ({ width })), stickyRowsCount: 1 })
+  return ecrire([
+    feuille('Paiements', ['Reçu', 'Date', 'Référence', 'Patient', 'Médecin', 'Mode', 'Montant (DT)', 'Montant annulé (DT)', 'Reçu par', 'Motif d’annulation'],
+      d.paiements.map((p) => [{ value: p.numero, type: Number }, j(p.jour), t(p.reference), t(p.patient), t(p.medecin), t(modes[p.mode]), n(p.annule ? 0 : p.montant), n(p.annule ? p.montant : 0), t(p.par), t(p.motif ?? '')]),
+      [8, 12, 13, 26, 24, 11, 14, 20, 22, 26]),
+    feuille('Dépenses', ['Date', 'Catégorie', 'Détail', 'Montant (DT)'], d.depenses.map((x) => [j(x.jour), t(categories[x.categorie]), t(x.libelle), n(x.montant)]), [12, 22, 30, 14]),
+    feuille('Patients', ['Référence', 'Nom', 'Prénom', 'Téléphone', 'Email'], d.patients.map((p) => [t(p.reference), t(p.nom), t(p.prenom), t(p.telephone), t(p.email)]), [13, 22, 22, 16, 30]),
+  ] as Parameters<typeof ecrire>[0]).toBlob()
 }
 
 // ------------------------------------------------------- Notifications

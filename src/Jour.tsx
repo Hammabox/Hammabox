@@ -56,7 +56,7 @@ function LigneVisite({ v, charger, ouvrir }: { v: Visite; charger: () => Promise
         : <span className={`etat ${v.ausculte_le ? 'ok' : ''}`}>{v.ausculte_le ? 'Ausculté' : 'En attente'}</span>}
       <div className="qui">
         <button className="lien" onClick={() => ouvrir(v.patient_id)}>{v.patient}</button>
-        <small>{heureFr(v.arrivee)} · {v.rdv_id ? 'avec rendez-vous' : 'sans rendez-vous'} · {v.medecin}</small>
+        <small><b>N° {v.ticket}</b> · {heureFr(v.arrivee)} · {v.rdv_id ? 'avec rendez-vous' : 'sans rendez-vous'} · {v.medecin}</small>
         {v.maladie && <small>{v.maladie}</small>}
         {v.allergies && <Allergies texte={v.allergies} />}
         {v.paiements.map((p) => (
@@ -73,6 +73,7 @@ function LigneVisite({ v, charger, ouvrir }: { v: Visite; charger: () => Promise
               onChange={(e) => setMontant(e.target.value)}
               onBlur={() => v.ausculte_le && Number(montant) !== v.honoraires && ausculter(true)} /> DT</label>
           : <b>{argent(v.honoraires)}</b>}
+        {!v.ausculte_le && <button disabled={occupe} onClick={() => lancer(async () => { await appel('visite_appeler', { p_id: v.id }); await charger() })}>{v.appelee_le ? 'Rappeler' : 'Appeler'}</button>}
         {reste > 0
           ? <button onClick={() => setModale('payer')}>{v.paye ? `Reste ${argent(reste)}` : 'Encaisser'}</button>
           : <span className="etat ok">Payé</span>}

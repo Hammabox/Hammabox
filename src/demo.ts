@@ -3,6 +3,7 @@
 import { PGlite } from '@electric-sql/pglite'
 import cabinet from '../supabase/migrations/20270101000000_cabinet.sql?raw'
 import lot1 from '../supabase/migrations/20270102000000_lot1.sql?raw'
+import lot2 from '../supabase/migrations/20270103000000_lot2.sql?raw'
 
 // Le strict minimum de ce que Supabase fournit d'origine.
 const socle = `
@@ -11,6 +12,9 @@ const socle = `
   create table auth.users (id uuid primary key default gen_random_uuid(), email text);
   create function auth.uid() returns uuid language sql stable
     as $$ select nullif(current_setting('app.uid', true), '')::uuid $$;
+  create function auth.jwt() returns jsonb language sql stable
+    as $$ select jsonb_build_object('aal', current_setting('app.aal', true)) $$;
+  create table auth.mfa_factors (user_id uuid, status text);
   create table storage.buckets (id text, name text, public boolean);
   create table storage.objects (bucket_id text, name text);
   alter table storage.objects enable row level security;
@@ -23,6 +27,7 @@ export const comptes = [
   { email: 'medecin@demo.tn', nom: 'Dr Karim Jaziri', role: 'medecin', tarif: 40 },
   { email: 'secretaire@demo.tn', nom: 'Ines (secrétariat)', role: 'secretaire', tarif: 0 },
   { email: 'moderateur@demo.tn', nom: 'Black AX', role: 'moderateur', tarif: 0 },
+  { email: 'ecran@demo.tn', nom: 'Écran salle d’attente', role: 'ecran', tarif: 0 },
 ]
 
 export async function creerBase() {
@@ -30,6 +35,7 @@ export async function creerBase() {
   await db.exec(socle)
   await db.exec(cabinet)
   await db.exec(lot1)
+  await db.exec(lot2)
   for (const c of comptes) {
     await db.query('insert into auth.users (email) values ($1)', [c.email])
     await db.query('update utilisateurs set nom = $2, role = $3, tarif = $4, actif = true where email = $1',
@@ -91,6 +97,24 @@ export async function remplir({ db, appeler, id }: Base) {
   await appeler(doc, 'ordonnance_ajouter', { p_patient: ids[0], p_texte: 'Amlodipine 5 mg\n1 comprimé le matin, 30 jours' })
   await appeler(doc, 'modele_enregistrer', { p_nom: 'Fièvre adulte', p_texte: 'Paracétamol 1 g\n1 comprimé toutes les 6 heures si besoin, 5 jours' })
   await appeler(doc, 'modele_enregistrer', { p_nom: 'Bilan sanguin', p_texte: 'NFS, glycémie à jeun, créatinine, bilan lipidique' })
+  await appeler(doc, 'visite_appeler', { p_id: visites[3] })
+  await db.query(`insert into constantes (patient_id, mesure_le, systolique, diastolique, poids, glycemie, cree_par)
+    select $1, now() - make_interval(months => 5 - i), (array[162,156,151,147,143,140])[i + 1], (array[98,95,92,91,90,88])[i + 1],
+      (array[81.5,80.9,80.2,79.4,79,78.3])[i + 1], (array[1.14,1.1,1.12,1.05,1.02,0.98])[i + 1], $2 from generate_series(0, 5) i`, [ids[0], doc])
+  // Onze mois d'activité passée, pour que les statistiques de la démo soient lisibles.
+  await db.query(`insert into visites (patient_id, medecin_id, jour, arrivee, ausculte_le, honoraires)
+    select ($1::uuid[])[1 + n % 12], case when n % 4 = 0 then $3::uuid else $2::uuid end, d, d + make_interval(hours => h, mins => n % 60),
+      d + make_interval(hours => h + 1), case when n % 4 = 0 then 40 else 50 end
+    from (select n, (array[9,10,10,11,11,9,15,16,10,17,16,8])[1 + n % 12] as h, aujourdhui() - 12 - (n * 337 / (460 - n / 2))::int as d
+      from generate_series(0, 380) n) x where extract(dow from d) <> 0`, [ids, doc, autre])
+  await db.query(`insert into paiements (visite_id, montant, mode, jour, encaisse_le, encaisse_par)
+    select id, honoraires, (array['especes','especes','carte','cheque'])[1 + ticket % 4], jour, arrivee, $1 from visites where jour < aujourdhui() - 10`, [sec])
+  await db.query(`insert into rendez_vous (patient_id, medecin_id, debut, statut)
+    select ($1::uuid[])[1 + n % 12], $2, now() - make_interval(days => n * 6), case when n % 7 = 0 then 'absent' else 'arrive' end
+    from generate_series(2, 50) n`, [ids, doc])
+  await db.query(`insert into depenses (jour, categorie, montant, cree_par)
+    select (date_trunc('month', aujourdhui()) - make_interval(months => m))::date, c, x, $1
+    from generate_series(0, 11) m, (values ('loyer', 400), ('salaires', 650), ('factures', 90)) v(c, x)`, [doc])
   const jours = [1, 1, 2, 2, 3, 5, 6, 8]
   for (const [i, j] of jours.entries()) {
     const { rows } = await db.query<{ j: string }>("select (aujourdhui() + $1::int)::text as j", [j])

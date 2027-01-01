@@ -11,11 +11,26 @@ Une seule application, trois formes : **Windows (.exe)**, **Android (.apk)** et 
 | Cocher « Ausculté », fixer les honoraires | oui | ses visites | non | non |
 | Encaisser | oui | ses visites | oui | non |
 | Annuler un paiement | oui | ses visites | non | non |
-| Notes, allergies, traitements, ordonnances | oui | oui | non | non |
+| Notes, allergies, traitements, ordonnances, constantes | oui | oui | non | non |
 | Documents | tous | tous | ceux qu'elle a scannés | non |
 | Bilan | tout le cabinet | le sien | total de la caisse du jour | non |
 | Clôtures de caisse et écarts | oui | non | envoie la clôture | non |
+| Statistiques | tout le cabinet | les siennes | non | non |
+| Dépenses, export Excel, journal | oui | non | non | non |
 | Comptes et réglages | tous | non | non | comptes secrétaire, réglages |
+
+Un cinquième type de compte, **Écran de salle d'attente**, n'affiche que les numéros appelés. À utiliser sur un appareil à part (télé, tablette).
+
+## Protection des dossiers
+
+- **Accès vérifié dans la base** pour chaque demande, et pas seulement à l'écran. Tables et fichiers scannés sont fermés par défaut.
+- **Code de sécurité** en plus du mot de passe (Mon compte > Activer). Une fois activé, la base refuse le mot de passe seul. À activer au moins pour le Dr X et le modérateur. Téléphone perdu : supprimer le facteur du compte dans Supabase, Authentication > Users.
+- **Fermeture automatique** de la session après 15 minutes sans activité (réglable).
+- **Journal** : qui a ouvert quel dossier, chaque paiement, annulation et export. Visible du Dr X seul.
+- **Android** : captures d'écran bloquées, pas de copie dans les sauvegardes Google, connexions non chiffrées refusées.
+- **Windows** : l'application ne peut se connecter qu'à Supabase.
+
+Ce qui sort de l'application (email, WhatsApp, Excel, PDF imprimé ou partagé) n'est plus protégé par elle.
 
 ## Comment la caisse est contrôlée
 
@@ -50,8 +65,8 @@ Sans configuration Supabase, l'application utilise des patients fictifs, effacé
 ## Mise en service
 
 1. Créer un projet sur [supabase.com](https://supabase.com).
-2. **SQL Editor** : coller et lancer, dans cet ordre, chaque fichier de `supabase/migrations/` : `20270101000000_cabinet.sql`, puis `20270102000000_lot1.sql`.
-3. **Authentication** : désactiver l'inscription libre, puis créer les comptes avec *Add user*.
+2. **SQL Editor** : coller et lancer, dans cet ordre, chaque fichier de `supabase/migrations/` : `20270101000000_cabinet.sql`, `20270102000000_lot1.sql`, puis `20270103000000_lot2.sql`.
+3. **Authentication** : désactiver l'inscription libre, exiger 12 caractères minimum pour les mots de passe, vérifier que le MFA par application (TOTP) est activé, puis créer les comptes avec *Add user*.
 4. **SQL Editor** : désigner le Dr X, une seule fois :
    ```sql
    select initialiser_admin('adresse-du-docteur@exemple.tn', 'Dr X');

@@ -4,7 +4,7 @@ import { dateFr, heureFr } from './outils'
 import type { Utilisateur } from './types'
 import { Champ, Erreur, Formulaire, Modale, useDonnees, useMoi } from './ui'
 
-const roles = { admin: 'Administrateur (médecin)', moderateur: 'Modérateur', medecin: 'Médecin', secretaire: 'Secrétaire' }
+const roles = { admin: 'Administrateur (médecin)', moderateur: 'Modérateur', medecin: 'Médecin', secretaire: 'Secrétaire', ecran: 'Écran de salle d’attente' }
 const statuts: Record<string, string> = { attente: 'En attente', envoi: 'Envoi en cours', envoye: 'Envoyé', echec: 'Échec' }
 
 export function Messages() {
@@ -50,6 +50,7 @@ export function Reglages() {
             <Champ nom="Alerte à partir de (patients sans rendez-vous)"><input name="seuil_attente" type="number" min="1" defaultValue={p.seuil_attente} required /></Champ>
             <Champ nom="Rappel par email (jours avant)"><input name="rappel_jours" type="number" min="0" max="30" defaultValue={p.rappel_jours} required /></Champ>
           </div>
+          <Champ nom="Fermer la session après (minutes sans activité)"><input name="verrou_min" type="number" min="2" max="120" defaultValue={p.verrou_min} required /></Champ>
         </Formulaire></section>
       {moi.role === 'admin' && <Journal />}
       {compte && <Modale titre={compte.email} fermer={() => setCompte(undefined)}>
@@ -68,10 +69,12 @@ export function Reglages() {
 }
 
 function Journal() {
-  const { data, erreur } = useDonnees<{ id: number; le: string; action: string; detail: Record<string, unknown>; par: string }[]>('journal_liste')
+  const [dossiers, setDossiers] = useState(false)
+  const { data, erreur } = useDonnees<{ id: number; le: string; action: string; detail: Record<string, unknown>; par: string }[]>('journal_liste', { p_dossiers: dossiers })
   return (
-    <section><h2>Journal des actions</h2><p className="aide">Personne ne peut modifier ni effacer ce journal depuis l’application.</p><Erreur>{erreur}</Erreur>
-      <ul className="liste journal">{data?.map((l) => <li key={l.id}><b>{l.action.replaceAll('_', ' ')}</b> · {l.par} · {dateFr(l.le)} {heureFr(l.le)}
+    <section><h2>Journal des actions</h2><p className="aide">Personne ne peut modifier ni effacer ce journal depuis l’application.</p>
+      <div className="onglets"><button aria-pressed={!dossiers} onClick={() => setDossiers(false)}>Actions</button><button aria-pressed={dossiers} onClick={() => setDossiers(true)}>Dossiers ouverts</button></div><Erreur>{erreur}</Erreur>
+      <ul className="liste journal espace">{data?.map((l) => <li key={l.id}><b>{l.action.replaceAll('_', ' ')}</b> · {l.par} · {dateFr(l.le)} {heureFr(l.le)}
         <small>{Object.entries(l.detail).map(([k, v]) => `${k} : ${v}`).join(' · ')}</small></li>)}</ul></section>
   )
 }

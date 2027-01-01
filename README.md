@@ -1,7 +1,7 @@
 # Cabinet médical
 
 Application de gestion de cabinet : secrétariat, médecin, scan de documents et contrôle de la caisse.
-Une seule application, trois formes : **Windows (.exe)**, **Android (.apk)** et **web (https)**. Les écrans dépendent du compte connecté.
+Une seule application, quatre formes : **Windows (.exe)**, **Mac (.dmg)**, **Android (.apk)** et **web (https)**. Les écrans dépendent du compte connecté.
 
 ## Qui voit quoi
 
@@ -28,7 +28,7 @@ Un cinquième type de compte, **Écran de salle d'attente**, n'affiche que les n
 - **Fermeture automatique** de la session après 15 minutes sans activité (réglable).
 - **Journal** : qui a ouvert quel dossier, chaque paiement, annulation et export. Visible du Dr X seul.
 - **Android** : captures d'écran bloquées, pas de copie dans les sauvegardes Google, connexions non chiffrées refusées.
-- **Windows** : l'application ne peut se connecter qu'à Supabase.
+- **Windows et Mac** : l'application ne peut se connecter qu'à Supabase.
 
 Ce qui sort de l'application (email, WhatsApp, Excel, PDF imprimé ou partagé) n'est plus protégé par elle.
 
@@ -48,6 +48,13 @@ Un paiement ne se modifie pas et ne s'efface pas. Chaque reçu porte un numéro,
 - **Carte QR** : depuis la fiche du patient, à imprimer ou partager. Le code figure aussi sur chaque reçu. Il ne contient que la référence. On le lit avec la caméra ou un lecteur USB.
 - **Rappel WhatsApp** : le bouton ouvre WhatsApp avec le message prêt ; il reste à appuyer sur Envoyer. « Ouvert le » ne prouve pas que le message est parti.
 - **Ordonnances** : chaque médecin a ses propres modèles. L'application affiche les allergies mais ne vérifie pas les médicaments : le contrôle reste au médecin.
+
+## Installer sur un Mac
+
+1. Ouvrir `Cabinet.dmg` et glisser Cabinet dans le dossier Applications.
+2. Au premier lancement, macOS bloque l'application car elle n'est pas signée par un compte Apple Developer. Cliquer sur **Terminé**, puis ouvrir **Réglages Système > Confidentialité et sécurité**, descendre et cliquer sur **Ouvrir quand même**.
+
+Pour supprimer cet avertissement, il faut un compte Apple Developer (payant). Sur Mac, le bouton « Utiliser le scanner » n'existe pas : numériser avec l'application Transfert d'images, puis « Choisir un fichier ».
 
 ## Essayer la démo
 
@@ -73,7 +80,7 @@ Sans configuration Supabase, l'application utilise des patients fictifs, effacé
    ```
 5. Dr X se connecte, puis dans **Réglages** active les autres comptes, choisit leur rôle et les tarifs.
 6. Dans GitHub, **Settings > Secrets and variables > Actions > Variables**, ajouter `VITE_SUPABASE_URL` et `VITE_SUPABASE_ANON_KEY` (clé publique, jamais `service_role`).
-7. Onglet **Actions** : relancer « Applications », puis télécharger `Cabinet-Windows` et `Cabinet-Android`.
+7. Onglet **Actions** : relancer « Applications », puis télécharger `Cabinet-Windows`, `Cabinet-Mac` et `Cabinet-Android`.
 
 ### Emails automatiques
 

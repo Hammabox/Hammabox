@@ -1,6 +1,7 @@
 name: Applications
 on:
   push:
+    paths-ignore: ['**.md']
   workflow_dispatch:
 permissions:
   contents: read
@@ -32,3 +33,28 @@ jobs:
       - run: npm run exe
       - uses: actions/upload-artifact@v4
         with: { name: Cabinet-Windows, path: dist-exe/Cabinet-Setup.exe, if-no-files-found: error }
+  dmg:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm run dmg
+      - name: Ouvrir le dmg et lancer l'application
+        run: |
+          hdiutil attach dist-exe/Cabinet.dmg -mountpoint "$RUNNER_TEMP/dmg" -nobrowse
+          cp -R "$RUNNER_TEMP/dmg/Cabinet.app" "$RUNNER_TEMP/"
+          APP="$RUNNER_TEMP/Cabinet.app"
+          codesign --verify --deep --strict --verbose=2 "$APP"
+          lipo -archs "$APP/Contents/MacOS/Cabinet"
+          "$APP/Contents/MacOS/Cabinet" --remote-debugging-port=9222 &
+          for i in $(seq 1 30); do
+            curl -s http://127.0.0.1:9222/json | tee page.json | grep -q 'app://cabinet/index.html' && break
+            sleep 1
+          done
+          cat page.json
+          grep -q '"title": "Cabinet médical"' page.json
+          kill %1
+      - uses: actions/upload-artifact@v4
+        with: { name: Cabinet-Mac, path: dist-exe/Cabinet.dmg, if-no-files-found: error }

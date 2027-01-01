@@ -30,6 +30,8 @@ Un paiement ne se modifie pas et ne s'efface pas. Ces règles sont dans la base 
 
 ## Essayer la démo
 
+Il faut [Node.js](https://nodejs.org) 24 ou plus récent.
+
 ```bash
 npm install
 ```

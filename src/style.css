@@ -1,0 +1,105 @@
+:root { --vert: #00754d; --vert-clair: #dff3ea; --rose: #ffd6e0; --encre: #10201a; --doux: #56655e; --trait: #d9e0dc; --fond: #fff; --rouge: #b3152f; color-scheme: light }
+* { box-sizing: border-box; min-width: 0 }
+html, body, #root { min-height: 100%; margin: 0 }
+body { font: 16px/1.5 "Segoe UI", Roboto, system-ui, sans-serif; color: var(--encre); background: var(--fond) }
+#root { display: grid; grid-template-columns: 230px minmax(0, 1fr); min-height: 100dvh }
+h1, h2, p { margin: 0 }
+h1 { font-size: 30px; line-height: 1.1; font-weight: 800; letter-spacing: -.02em }
+h1::first-letter { text-transform: uppercase }
+h2 { font-size: 18px; margin-bottom: 8px }
+small { display: block; color: var(--doux); font-size: 14px }
+button, .bouton { font: inherit; font-weight: 600; color: var(--encre); background: #fff; border: 1.5px solid var(--encre); border-radius: 8px; padding: 9px 16px; min-height: 44px; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: 8px }
+button:disabled { opacity: .55; cursor: default }
+button:hover:not(:disabled), .bouton:hover { background: var(--vert-clair) }
+.principal { background: var(--vert); border-color: var(--vert); color: #fff }
+.principal:hover:not(:disabled) { background: #005c3c }
+.lien, .discret { border: 0; background: none; padding: 0; min-height: 32px; color: var(--vert); text-align: left; text-decoration: underline; text-underline-offset: 3px }
+.petit { font-size: 14px; font-weight: 400; margin-left: 8px }
+:focus-visible { outline: 3px solid #e0547a; outline-offset: 2px }
+input, select, textarea { font: inherit; width: 100%; padding: 10px 12px; min-height: 44px; border: 1.5px solid #8b9891; border-radius: 8px; background: #fff; color: inherit }
+input[type=checkbox] { width: 24px; height: 24px; min-height: 0; accent-color: var(--vert); flex: none; margin: 0 }
+form { display: grid; gap: 14px }
+.champ { display: grid; gap: 4px } .champ span { font-size: 14px; font-weight: 600 }
+.deux { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: end }
+.option { display: flex; gap: 10px; align-items: center }
+.bouton input { position: absolute; opacity: 0; width: 1px; height: 1px; min-height: 0; padding: 0 } .bouton { position: relative } .bouton:focus-within { outline: 3px solid #e0547a }
+
+nav { background: var(--vert); color: #fff; padding: 24px 14px; display: flex; flex-direction: column; gap: 24px; position: sticky; top: 0; height: 100dvh }
+.marque { display: flex; gap: 10px; align-items: center; font-weight: 800; padding-inline: 10px }
+.croix { width: 26px; fill: var(--rose); flex: none }
+.menu { display: grid; gap: 4px }
+.menu button { background: none; border: 0; color: #fff; justify-content: flex-start }
+.menu button:hover:not([aria-current]) { background: #00613f }
+.menu button[aria-current], .menu button[aria-current]:hover:not(:disabled) { background: #fff; color: var(--vert) }
+.page > .lien { justify-self: start }
+.profil { display: grid; justify-items: start; margin-top: auto; padding-inline: 10px; font-size: 14px } .profil .lien { color: #fff; font-size: 14px }
+.page { padding: 28px max(20px, 3vw) 60px; max-width: 1200px; width: 100%; display: grid; gap: 22px; align-content: start }
+.titre { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap } .titre p { color: var(--doux) }
+.reference { font-weight: 700; font-variant-numeric: tabular-nums }
+.demo { font-size: 14px; color: var(--doux) }
+.bandeau { background: var(--rose); border-color: var(--rose); width: 100%; font-size: 17px }
+.bandeau:hover:not(:disabled) { background: #ffc2d1 }
+
+.liste { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--trait) }
+.liste > li { border-bottom: 1px solid var(--trait) } .liste > li:not(.visite):not(:has(> .ligne)) { padding-block: 10px }
+.ligne { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 4px; border: 0; border-radius: 0; font-weight: 400; text-align: left; background: none }
+.courte { max-height: 45vh; overflow: auto; margin-top: 12px }
+.courte .ligne { display: block }
+.droite { text-align: right; flex: none; font-variant-numeric: tabular-nums }
+.visite { display: grid; grid-template-columns: 130px minmax(0, 1fr) auto; gap: 4px 14px; align-items: center; padding: 12px 8px }
+.visite .lien:not(.petit) { font-weight: 700; color: var(--encre); text-decoration: none; font-size: 17px }
+.visite .erreur { grid-column: 1 / -1 }
+.faite { background: var(--vert-clair) } .annulee { color: var(--doux); display: flex; gap: 14px; flex-wrap: wrap }
+.cocher { display: flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 600; cursor: pointer }
+.etat { font-weight: 600; color: var(--doux) } .etat.ok { color: var(--vert) }
+.heure { font-size: 20px; font-variant-numeric: tabular-nums }
+.sous { display: flex; align-items: center; gap: 12px; justify-content: flex-end; flex-wrap: wrap }
+.tarif { display: flex; align-items: center; gap: 6px } .tarif input { width: 92px; text-align: right }
+.barre { text-decoration: line-through }
+.vide, .aide { color: var(--doux); font-size: 15px }
+.erreur { color: var(--rouge); font-weight: 600 } .rouge { color: var(--rouge) }
+.alerte, .succes { padding: 12px 14px; border-radius: 8px; background: var(--rose) } .succes { background: var(--vert-clair) }
+
+.chiffres { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); border-radius: 10px; overflow: hidden; background: var(--vert-clair) }
+.chiffres > div { padding: 20px } .chiffres span { display: block; font-size: 15px }
+.chiffres strong { font-size: 32px; line-height: 1.2; font-variant-numeric: tabular-nums; letter-spacing: -.02em }
+.chiffres .fort { background: var(--vert); color: #fff } .chiffres .mal { background: var(--rose) }
+.colonnes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 28px }
+.etroit { max-width: 520px; display: grid; gap: 10px }
+.barre-outils { display: flex; justify-content: space-between; align-items: end; gap: 12px; flex-wrap: wrap }
+.onglets { display: flex; gap: 6px; flex-wrap: wrap } .onglets button[aria-pressed=true] { background: var(--encre); color: #fff }
+.boutons { display: flex; gap: 10px; flex-wrap: wrap }
+.infos { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin: 0 } .infos dt { font-size: 14px; color: var(--doux) } .infos dd { margin: 0; font-weight: 600; overflow-wrap: anywhere } .infos a { color: var(--vert) }
+.histoire { list-style: none; padding: 0; margin: 14px 0 0 } .histoire li { padding: 10px 0; border-top: 1px solid var(--trait) } .histoire time { font-size: 14px; color: var(--doux) }
+.note { white-space: pre-wrap; overflow-wrap: anywhere } .journal { font-size: 15px; overflow-wrap: anywhere }
+
+.semaine { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); border: 1px solid var(--trait); border-radius: 10px; overflow: hidden }
+.semaine .jour { padding: 12px 8px; min-height: 340px; border-left: 1px solid var(--trait) } .semaine .jour:first-child { border-left: 0 }
+.jour.auj { background: var(--vert-clair) } .jour h2 { font-size: 16px }
+.rdv { background: #fff; border: 1px solid var(--trait); border-radius: 8px; padding: 8px; margin-bottom: 8px; font-size: 15px } .rdv .lien { display: block; line-height: 1.3; min-height: 0; font-size: 15px } .rdv .petit { margin: 6px 0 0; font-size: 13px } .rdv small { font-size: 13px } .rdv.absent { opacity: .6 }
+.mois { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px }
+.mois .jour { border: 1px solid var(--trait); min-height: 76px; flex-direction: column; align-items: flex-start; justify-content: flex-start; padding: 8px; gap: 4px } .mois .hors { opacity: .45 }
+.mois b { background: var(--vert); color: #fff; border-radius: 6px; padding: 0 8px }
+
+dialog { border: 0; border-radius: 12px; padding: 22px; width: min(560px, calc(100vw - 24px)); max-height: 92dvh; color: inherit } dialog::backdrop { background: #0b1f17a6 }
+dialog header { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 14px } dialog h2 { font-size: 22px; margin: 0 } dialog > * + * { margin-top: 12px }
+.apercu { width: 100%; border: 1px solid var(--trait); display: block } iframe.apercu { height: 50vh } img.apercu { max-height: 60vh; object-fit: contain }
+
+.connexion { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; min-height: 100dvh }
+.enseigne { background: var(--vert); color: #fff; display: grid; place-content: center; justify-items: center; gap: 28px; padding: 32px } .enseigne .croix { width: min(38vw, 230px) } .enseigne h1 { font-size: 40px }
+.entree { display: grid; gap: 14px; align-content: center; padding: 32px; width: min(100%, 460px); margin-inline: auto } .entree h2 { font-size: 26px; margin: 0 }
+
+@media (max-width: 800px) {
+  #root { display: block }
+  nav { position: static; height: auto; flex-direction: row; align-items: center; gap: 10px; padding: calc(10px + env(safe-area-inset-top)) 14px 10px }
+  .marque { padding: 0 } .profil { margin: 0 0 0 auto; padding: 0 } .profil span { display: none }
+  .menu { position: fixed; inset: auto 0 0; z-index: 2; background: var(--vert); display: flex; gap: 2px; padding: 6px 6px calc(6px + env(safe-area-inset-bottom)); overflow-x: auto }
+  .menu button { flex: 1 0 auto; justify-content: center; padding: 8px 9px; font-size: 14px }
+  .page { padding: 18px 16px calc(90px + env(safe-area-inset-bottom)) }
+  h1 { font-size: 26px } .titre .principal { width: 100% }
+  .visite { grid-template-columns: minmax(0, 1fr) auto } .visite .sous { grid-column: 1 / -1; justify-content: flex-start } .visite > .qui { grid-column: 1 / -1; grid-row: 1 } .visite > .heure { grid-row: 2; display: none }
+  .semaine { display: block } .semaine .jour { min-height: 0; border-left: 0; border-top: 1px solid var(--trait) }
+  .mois .jour { min-height: 56px; padding: 5px }
+  .connexion { grid-template-columns: 1fr; grid-template-rows: 34dvh 1fr } .enseigne .croix { width: 90px } .enseigne h1 { font-size: 30px } .entree { align-content: start }
+}
+@media (max-width: 420px) { .deux { grid-template-columns: 1fr } }

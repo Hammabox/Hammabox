@@ -1,0 +1,8 @@
+project_id = "cabinet-medical"
+
+[auth]
+enable_signup = false
+
+# La fonction vérifie elle-même l'en-tête x-cron-secret.
+[functions.envoyer-emails]
+verify_jwt = false

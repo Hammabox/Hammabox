@@ -1,0 +1,34 @@
+name: Applications
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  # Réglages > Secrets and variables > Actions > Variables. Vides : mode démo.
+  VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+  VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - run: npm ci
+      - run: npm test
+      - run: npm run apk
+      - uses: actions/upload-artifact@v4
+        with: { name: Cabinet-Android, path: android/app/build/outputs/apk/debug/app-debug.apk, if-no-files-found: error }
+  exe:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run exe
+      - uses: actions/upload-artifact@v4
+        with: { name: Cabinet-Windows, path: dist-exe/Cabinet-Setup.exe, if-no-files-found: error }

@@ -1,0 +1,42 @@
+export type Role = 'admin' | 'moderateur' | 'medecin' | 'secretaire'
+export type Mode = 'especes' | 'cheque' | 'carte'
+export interface Parametres { nom_cabinet: string; adresse: string; telephone: string; seuil_attente: number; rappel_jours: number }
+export interface Utilisateur { id: string; email: string; nom: string; role: Role; actif: boolean; tarif: number }
+export interface Moi extends Utilisateur { parametres: Parametres }
+export interface Medecin { id: string; nom: string; tarif: number }
+export interface Patient {
+  id: string; reference: string; nom: string; prenom: string; telephone: string; email: string
+  naissance: string | null; maladie: string; accepte_nouveautes: boolean
+}
+export interface Rdv {
+  id: string; patient_id: string; patient: string; reference: string; medecin: string; debut: string
+  jour: string; heure: string; duree_min: number; motif: string; statut: 'prevu' | 'arrive' | 'annule' | 'absent'
+}
+export interface Paiement { id: string; montant: number; mode: Mode; encaisse_le: string; annule_le: string | null; par: string }
+export interface VisiteBase {
+  id: string; patient_id: string; rdv_id: string | null; jour: string; arrivee: string; ausculte_le: string | null
+  honoraires: number; annulee_le: string | null; annulation_motif: string | null; medecin: string; paye: number
+}
+export interface Visite extends VisiteBase {
+  patient: string; reference: string; telephone: string; maladie: string; paiements: Paiement[]
+}
+export interface Doc { id: string; type: string; nom: string; chemin: string; mime: string; cree_le: string; auteur: string }
+export interface Note { id: number; texte: string; cree_le: string; auteur: string }
+export interface Fiche {
+  patient: Patient; visites: VisiteBase[]; documents: Doc[]; notes: Note[] | null
+  rdv: Omit<Rdv, 'jour' | 'heure' | 'patient' | 'reference'>[]
+}
+export interface Cloture { id: number; jour: string; le: string; par: string; especes: number; remarque: string; enregistre: number; ecart: number }
+interface Ligne { id: string; patient: string; jour: string }
+export interface Bilan {
+  auscultes: number; attendu: number; regle: number; encaisse: number; especes: number; cheque: number; carte: number
+  impayes: (Ligne & { reste: number; reference: string })[]
+  payes_non_auscultes: (Ligne & { paye: number; reference: string })[]
+  visites_annulees: (Ligne & { motif: string; par: string })[]
+  paiements_annules: (Ligne & { montant: number; motif: string; par: string })[]
+  clotures: Cloture[] | null
+}
+export interface Caisse {
+  total: number; especes: number; cheque: number; carte: number
+  clotures: { id: number; cree_le: string; especes: number; remarque: string; par: string }[]
+}
